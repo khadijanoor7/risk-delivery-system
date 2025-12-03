@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: risk-deposit-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: risk_deposit_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: risk-deposit-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # NestJS Application
+  app:
+    build:
+      context: ./backend
+    container_name: risk-deposit-app
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      DB_SYNC: 'true'
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: risk_deposit_db
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_TTL: 86400
+      RISK_SCORE_CACHE_TTL: 86400
+      DEPOSIT_INSIGNIFICANT_RISK: 0
+      DEPOSIT_LOW_RISK: 100
+      DEPOSIT_MEDIUM_RISK: 250
+      DEPOSIT_HIGH_RISK: 500
+      DEFAULT_CURRENCY: USD
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
